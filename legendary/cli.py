@@ -321,7 +321,13 @@ class LegendaryCLI:
             return
 
         if args.json:
-            return self._print_json([vars(g) for g in games], args.pretty_json)
+            rows = [vars(game).copy() for game in games]
+            if args.check_updates:
+                for row in rows:
+                    available = versions.get(row['app_name'])
+                    row['available_version'] = available
+                    row['update_available'] = bool(available) and available != row['version']
+            return self._print_json(rows, args.pretty_json)
 
         installed_dlcs = defaultdict(list)
         for game in games.copy():
