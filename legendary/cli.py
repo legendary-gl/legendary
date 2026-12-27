@@ -1116,12 +1116,12 @@ class LegendaryCLI:
                             install_dlcs = False
 
                     if install_dlcs:
-                        _yes, _app_name = args.yes, args.app_name
-                        args.yes = True
                         for dlc in dlcs:
-                            args.app_name = dlc.app_name
-                            self.install_game(args)
-                        args.yes, args.app_name = _yes, _app_name
+                            # A DLC may switch to repair mode independently of the base game.
+                            dlc_args = argparse.Namespace(**vars(args))
+                            dlc_args.app_name = dlc.app_name
+                            dlc_args.yes = True
+                            self.install_game(dlc_args)
                     else:
                         print('')
 
