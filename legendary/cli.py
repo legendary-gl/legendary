@@ -1037,6 +1037,9 @@ class LegendaryCLI:
                 old_igame.version = igame.version
                 self.core.install_game(old_igame)
 
+            # An up-to-date DLC shouldn't stop the installation of the remaining DLCs.
+            if game.is_dlc:
+                return
             exit(0)
 
         logger.info(f'Install size: {analysis.install_size / 1024 / 1024:.02f} MiB')
