@@ -1561,7 +1561,7 @@ class LegendaryCLI:
 
         if not args.import_only:
             print('\nChecking for exportable games...')
-            exportable = self.core.egl_get_exportable()
+            exportable = self.core.egl_get_exportable(include_updates=args.export_only)
             if exportable:
                 print('The following games are exportable (Legendary -> EGL)')
                 for lgd_game in exportable:
@@ -1570,16 +1570,16 @@ class LegendaryCLI:
                 if args.yes or get_boolean_choice('Do you want to export the games to EGL?'):
                     for lgd_game in exportable:
                         logger.info(f'Exporting "{lgd_game.title}"...')
-                        self.core.egl_export(lgd_game.app_name)
+                        self.core.egl_export(lgd_game.app_name, reuse_egl_guid=args.export_only)
             else:
                 print('Nothing to export.')
 
         print('\nChecking automatic sync...')
+        sync_now = not args.export_only
         if not self.core.egl_sync_enabled and not args.one_shot and not args.migrate:
             if not args.enable_sync:
                 args.enable_sync = args.yes or get_boolean_choice('Enable automatic synchronization?')
-                if not args.enable_sync:  # if user chooses no, still run the sync once
-                    self.core.egl_sync()
+            sync_now = sync_now and (args.import_only or not args.enable_sync)
             self.core.lgd.config.set('Legendary', 'egl_sync', str(args.enable_sync))
         elif args.migrate:
             # migration also disables sync
@@ -1595,8 +1595,10 @@ class LegendaryCLI:
                 self.core.install_game(igame)
 
             logger.info('Migration complete. Your games will now be exclusively managed by Legendary.')
-        else:
-            self.core.egl_sync()
+            return
+
+        if sync_now:
+            self.core.egl_sync(import_only=args.import_only)
 
     def status(self, args):
         if not args.offline:
