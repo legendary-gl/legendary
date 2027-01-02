@@ -1963,11 +1963,22 @@ class LegendaryCore:
                 g.main_game_appname == g.app_name and
                 self.asset_valid(g.app_name)]
 
-    def egl_get_exportable(self):
+    def egl_get_exportable(self, *, include_updates=False):
         if not self.egl.manifests:
             self.egl.read_manifests()
-        return [g for g in self.get_installed_list() if
-                g.app_name not in self.egl.manifests and g.platform.startswith('Win')]
+        # Explicit exports must read Legendary's metadata without triggering an import.
+        installed = self._get_installed_list() if include_updates else self.get_installed_list()
+        exportable = []
+        for game in installed:
+            if not game.platform.startswith('Win'):
+                continue
+            if game.app_name not in self.egl.manifests:
+                exportable.append(game)
+            elif include_updates:
+                egl_game = self.egl.get_manifest(game.app_name)
+                if egl_game.app_version_string != game.version or egl_game.install_tags != game.install_tags:
+                    exportable.append(game)
+        return exportable
 
     def egl_import(self, app_name):
         if not self.asset_valid(app_name):
@@ -2023,7 +2034,7 @@ class LegendaryCore:
         # mark game as installed
         _ = self._install_game(lgd_igame)
 
-    def egl_export(self, app_name):
+    def egl_export(self, app_name, *, reuse_egl_guid=False):
         if not self.lgd.lock_installed():
             self.log.warning('Could not acquire lock for EGL import')
             return
@@ -2037,9 +2048,14 @@ class LegendaryCore:
             self.log.error(f'Game Manifest for "{app_name}" not found, cannot export!')
             return
 
-        # create guid if it's not set already
-        if not lgd_igame.egl_guid:
-            lgd_igame.egl_guid = str(uuid4()).replace('-', '').upper()
+        # Use the existing EGL filename when replacing a manifest.
+        guid = lgd_igame.egl_guid
+        if reuse_egl_guid and app_name in self.egl.manifests:
+            guid = self.egl.get_manifest(app_name).installation_guid or guid
+        if not guid:
+            guid = str(uuid4()).replace('-', '').upper()
+        if guid != lgd_igame.egl_guid:
+            lgd_igame.egl_guid = guid
             _ = self._install_game(lgd_igame)
         # convert to egl manifest
         egl_game = EGLManifest.from_lgd_game(lgd_game, lgd_igame)
@@ -2085,7 +2101,7 @@ class LegendaryCore:
             self.log.info('Game files exist, assuming game is still installed, re-exporting to EGL...')
             return self.egl_export(igame.app_name)
 
-    def egl_sync(self, app_name=''):
+    def egl_sync(self, app_name='', *, import_only=False):
         """
         Sync game installs between Legendary and the Epic Games Launcher
         """
@@ -2100,6 +2116,8 @@ class LegendaryCore:
                 self.egl.read_manifests()
 
             if app_name not in self.egl.manifests:
+                if import_only:
+                    return
                 self.log.info(f'Synced app "{app_name}" is no longer in the EGL manifest list.')
                 return self.egl_restore_or_uninstall(lgd_igame)
             else:
@@ -2124,6 +2142,9 @@ class LegendaryCore:
                             (egl_igame.install_tags != lgd_igame.install_tags):
                         self.log.info(f'App "{egl_igame.app_name}" has been updated from EGL, syncing...')
                         self.egl_import(egl_igame.app_name)
+
+            if import_only:
+                return
 
             # Check for games that have been uninstalled
             for lgd_igame in self._get_installed_list():
