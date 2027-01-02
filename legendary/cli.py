@@ -1479,7 +1479,8 @@ class LegendaryCLI:
             logger.info('Migration enabled, this will remove the games from EGL, but not uninstall them.')
             args.import_only = args.one_shot = True
 
-        if not self.core.egl.programdata_path:
+        configure_egl_path = not self.core.egl.programdata_path
+        if configure_egl_path:
             if not args.egl_manifest_path and not args.egl_wine_prefix:
                 # search default Lutris install path
                 lutris_data_path = os.path.expanduser('~/Games/epic-games-store/drive_c/ProgramData'
@@ -1514,8 +1515,6 @@ class LegendaryCLI:
 
                 if not os.listdir(egl_path):
                     logger.warning('Folder is empty, this may be fine if nothing has been installed yet.')
-                self.core.egl.programdata_path = egl_path
-                self.core.lgd.config.set('Legendary', 'egl_programdata', egl_path)
             elif args.egl_wine_prefix:
                 egl_data_path = os.path.join(args.egl_wine_prefix,
                                              'drive_c/ProgramData/Epic/EpicGamesLauncher/Data')
@@ -1529,15 +1528,15 @@ class LegendaryCLI:
 
                 if not os.listdir(egl_path):
                     logger.warning('Folder is empty, this may be fine if nothing has been installed yet.')
-                self.core.egl.programdata_path = egl_path
-                self.core.lgd.config.set('Legendary', 'egl_programdata', egl_path)
             else:
-                if not os.path.exists(args.egl_manifest_path):
-                    logger.fatal('Path specified via --egl-manifest-path does not exist')
-                    exit(1)
-                self.core.egl.programdata_path = args.egl_manifest_path
-                self.core.lgd.config.set('Legendary', 'egl_programdata', args.egl_manifest_path)
+                egl_path = args.egl_manifest_path
+            self.core.egl.programdata_path = egl_path
 
+        if not self.core.egl.programdata_path_valid:
+            logger.fatal(f'EGL ProgramData path "{self.core.egl.programdata_path}" is invalid')
+            exit(1)
+        if configure_egl_path:
+            self.core.lgd.config.set('Legendary', 'egl_programdata', self.core.egl.programdata_path)
         logger.debug(f'Using EGL ProgramData path "{self.core.egl.programdata_path}"...')
         logger.info('Reading EGL game manifests...')
 
