@@ -2,6 +2,7 @@
 import configparser
 import json
 import os
+from pathlib import Path
 
 from legendary.models.egl import EGLManifest
 
@@ -46,17 +47,33 @@ class EPCLFS:
         with open(os.path.join(self.appdata_path, 'GameUserSettings.ini'), 'w', encoding='utf-8') as f:
             self.config.write(f, space_around_delimiters=False)
 
-    def read_manifests(self):
+    @property
+    def programdata_path_valid(self):
+        if not self.programdata_path:
+            return False
+
+        path = Path(self.programdata_path)
+        return os.path.isdir(path) or (
+            os.path.normcase(path.name) == os.path.normcase('Manifests')
+            and not os.path.lexists(path)
+            and os.path.isdir(path.parent)
+        )
+
+    def validate_programdata_path(self):
         if not self.programdata_path:
             raise ValueError('EGS ProgramData path is not set')
+        if not self.programdata_path_valid:
+            raise ValueError('EGS ProgramData path does not exist')
 
+    def read_manifests(self):
+        self.validate_programdata_path()
         if not os.path.isdir(self.programdata_path):
-            # Not sure if we should `raise` here as well
             return
 
         for f in os.listdir(self.programdata_path):
             if f.endswith('.item'):
-                data = json.load(open(os.path.join(self.programdata_path, f), encoding='utf-8'))
+                with open(os.path.join(self.programdata_path, f), encoding='utf-8') as item:
+                    data = json.load(item)
                 self.manifests[data['AppName']] = data
 
     def get_manifests(self) -> list[EGLManifest]:
@@ -75,19 +92,17 @@ class EPCLFS:
             raise ValueError('Cannot find manifest')
 
     def set_manifest(self, manifest: EGLManifest):
-        if not self.programdata_path:
-            raise ValueError('EGS ProgramData path is not set')
-
-        if not os.path.isdir(self.programdata_path):
-            raise ValueError('EGS ProgramData path does not exist')
+        self.validate_programdata_path()
+        os.makedirs(self.programdata_path, exist_ok=True)
 
         manifest_data = manifest.to_json()
-        self.manifests[manifest.app_name] = manifest_data
         _path = os.path.join(self.programdata_path, f'{manifest.installation_guid}.item')
         with open(_path, 'w', encoding='utf-8') as f:
             json.dump(manifest_data, f, indent=4, sort_keys=True)
+        self.manifests[manifest.app_name] = manifest_data
 
     def delete_manifest(self, app_name):
+        self.validate_programdata_path()
         if not self.manifests:
             self.read_manifests()
         if app_name not in self.manifests:

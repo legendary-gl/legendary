@@ -92,7 +92,7 @@ class LegendaryCore:
         # on non-Windows load the programdata path from config
         if os.name != 'nt':
             self.egl.programdata_path = self.lgd.config.get('Legendary', 'egl_programdata', fallback=None)
-            if self.egl.programdata_path and not os.path.exists(self.egl.programdata_path):
+            if self.egl.programdata_path and not self.egl.programdata_path_valid:
                 self.log.error(f'Config EGL path ("{self.egl.programdata_path}") is invalid! Disabling sync...')
                 self.egl.programdata_path = None
                 self.lgd.config.remove_option('Legendary', 'egl_programdata')
@@ -2028,6 +2028,7 @@ class LegendaryCore:
             self.log.warning('Could not acquire lock for EGL import')
             return
 
+        self.egl.validate_programdata_path()
         self.log.debug(f'Exporting "{app_name}" to EGL')
         # load igame/game
         lgd_game = self.get_game(app_name)
@@ -2089,6 +2090,10 @@ class LegendaryCore:
         """
         Sync game installs between Legendary and the Epic Games Launcher
         """
+        if not self.egl.programdata_path_valid:
+            self.log.warning('Cannot sync with EGL because the ProgramData path is invalid or unset.')
+            return
+
         if not self.lgd.lock_installed():
             self.log.warning('Could not acquire lock for EGL sync')
             return
